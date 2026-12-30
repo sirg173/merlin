@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Merlín</title>
+<style>html,body{margin:0;height:100%;background:#0d1b1e;overflow:hidden}canvas{width:100%;height:100%;object-fit:contain;touch-action:none}</style></head>
+<body><canvas id="c" width="800" height="360"></canvas><script>
+const c=document.getElementById('c'),g=c.getContext('2d');
+const B=[['◀',55,310,'l'],['▶',140,310,'r'],['Saltar',740,310,'j'],['Atacar',655,310,'a'],['Rodar',740,225,'d'],['Fuego',655,225,'f'],['Arma',740,45,'w']];
+let keys={},prev={},touches={},p,foes,shots,plats,items,level,essence=0,dead=0,cam=0;
+const K={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'j',' ':'j',x:'a',c:'d',v:'f',z:'w'};
+onkeydown=e=>{if(K[e.key])keys[K[e.key]]=1};onkeyup=e=>{if(K[e.key])keys[K[e.key]]=0};
+function pt(e){const r=c.getBoundingClientRect(),s=Math.min(r.width/800,r.height/360);
+ return[(e.clientX-r.left-(r.width-800*s)/2)/s,(e.clientY-r.top-(r.height-360*s)/2)/s]}
+function hit(e){const[x,y]=pt(e),b=B.find(b=>Math.hypot(x-b[1],y-b[2])<42);touches[e.pointerId]=b&&b[3]}
+c.onpointerdown=e=>{hit(e);if(dead)start()};c.onpointermove=e=>{if(e.pointerId in touches)hit(e)};
+c.onpointerup=c.onpointercancel=e=>delete touches[e.pointerId];
+const R=(a,b)=>a+Math.random()*(b-a);
+function build(){plats=[];foes=[];shots=[];items=[];let x=0;
+ plats.push({x:0,y:290,w:420});x=420;
+ for(let i=0;i<9;i++){x+=R(60,120);const w=R(260,480);plats.push({x,y:290,w});
+  if(Math.random()<.7)plats.push({x:x+R(20,w-150),y:R(195,215),w:130});
+  const wolf=Math.random()<.5;
+  foes.push({x:x+w*.65,y:290,wolf,hp:(wolf?30:45)+level*8,min:x+20,max:x+w-20,t:R(0,2),ice:0});
+  if(i%4==2)items.push({x:x+40,y:270});x+=w}
+ plats.push({x:x+90,y:290,w:300});end=x+300;
+ Object.assign(p,{x:60,y:290,vx:0,vy:0,safe:60,jumps:0,roll:0,cd:0,fire:0,inv:1,face:1,swing:0})}
+let end;
+function start(){level=1;dead=0;p={hp:100,power:0,weapon:0};build()}
+function hurt(n){if(p.inv>0||p.roll>0)return;p.hp-=n;p.inv=.8;if(p.hp<=0)dead=1}
+function damage(f,n){f.hp-=n;f.flash=.1;if(f.hp<=0)essence++}
+function update(dt){
+ const k={...keys};for(const i in touches)if(touches[i])k[touches[i]]=1;
+ const tap=n=>k[n]&&!prev[n];
+ for(const n of['cd','fire','inv','roll','swing'])p[n]-=dt;
+ let dir=(k.r?1:0)-(k.l?1:0);if(dir)p.face=dir;
+ p.vx=p.roll>0?p.face*430:dir*220;
+ if(tap('j')&&p.jumps<2){p.vy=-600;p.jumps++}
+ if(tap('d')&&p.roll<-.5)p.roll=.28;
+ if(tap('w'))p.weapon^=1;
+ if(k.a&&p.cd<=0){if(p.weapon){p.cd=.45;shots.push({x:p.x,y:p.y-25,v:p.face*480,d:12+p.power,life:.9})}
+  else{p.cd=.35;p.swing=.15;for(const f of foes)if((f.x-p.x)*p.face>-15&&Math.abs(f.x-p.x)<70&&Math.abs(f.y-p.y)<50)damage(f,22+p.power)}}
+ if(tap('f')&&p.fire<=0){p.fire=4;shots.push({x:p.x,y:p.y-25,v:p.face*340,d:50+p.power,life:1.3,big:1})}
+ prev=k;
+ const old=p.y;p.vy+=1800*dt;p.x=Math.max(10,p.x+p.vx*dt);p.y+=p.vy*dt;
+ for(const q of plats)if(p.vy>0&&old<=q.y&&p.y>=q.y&&p.x>q.x-10&&p.x<q.x+q.w+10){p.y=q.y;p.vy=0;p.jumps=0;
+  if(q.y==290)p.safe=Math.min(Math.max(p.x,q.x+25),q.x+q.w-25)}
+ if(p.y>420){p.inv=0;p.roll=0;hurt(15);p.x=p.safe;p.y=200;p.vy=0}
+ for(const s of shots){s.x+=s.v*dt;s.life-=dt;
+  for(const f of foes)if(f.hp>0&&s.life>0&&Math.abs(f.x-s.x)<22&&Math.abs(f.y-18-s.y)<30){damage(f,s.d);if(!s.big)s.life=0;else if(!s.done?.has(f)){(s.done||=new Set).add(f)}else f.hp+=s.d}}
+ shots=shots.filter(s=>s.life>0);
+ for(const f of foes){f.t+=dt;f.flash-=dt;const d=p.x-f.x,near=Math.abs(p.y-f.y)<60;
+  if(f.wolf){if(Math.abs(d)<260&&near)f.x+=Math.sign(d)*(150+level*10)*dt;f.x=Math.min(f.max,Math.max(f.min,f.x));
+   if(Math.abs(d)<28&&near)hurt(14)}
+  else{f.cloud=f.t%3>1.8;if(f.cloud&&Math.abs(d)<65&&near)hurt(10);else if(Math.abs(d)<22&&near)hurt(8)}}
+ foes=foes.filter(f=>f.hp>0);
+ items=items.filter(i=>{if(Math.hypot(i.x-p.x,i.y-p.y+20)>35)return 1;p.power+=5;p.hp=Math.min(100,p.hp+20)});
+ if(p.x>end-50&&p.y==290){level++;build()}
+ cam=Math.max(0,p.x-300)}
+function box(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
+function dot(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function tri(a,b,d,e,f,h,col){g.fillStyle=col;g.beginPath();g.moveTo(a,b);g.lineTo(d,e);g.lineTo(f,h);g.fill()}
+function text(s,x,y,n=15,col='#eee'){g.fillStyle=col;g.font=n+'px Georgia,serif';g.textAlign='center';g.fillText(s,x,y)}
+function draw(){box(0,0,800,360,'#12262b');dot(660,70,32,'#e8e4c4');
+ for(let i=0;i<14;i++){const x=(i*130-cam*.3%130)-60;tri(x,290,x+55,90+(i%3)*25,x+110,290,'#1b3a38')}
+ g.save();g.translate(-cam,0);
+ for(const q of plats){box(q.x,q.y,q.w,q.y==290?80:14,'#3b2f2a');box(q.x,q.y,q.w,7,'#5f8a4a')}
+ box(end-60,220,40,70,'#8fe3d0');
+ for(const i of items){dot(i.x,i.y,10,'#ffd45e');text('✦',i.x,i.y+5,14,'#543')}
+ for(const f of foes){const w=f.flash>0?'#fff':0;
+  if(f.wolf){box(f.x-20,f.y-24,40,18,w||'#59546e');box(f.x-16,f.y-8,6,8,'#59546e');box(f.x+10,f.y-8,6,8,'#59546e');dot(f.x+Math.sign(p.x-f.x)*20,f.y-24,10,w||'#59546e');dot(f.x+Math.sign(p.x-f.x)*24,f.y-27,3,'#f55')}
+  else{if(f.cloud)dot(f.x,f.y-22,65,'#a6d94a44');box(f.x-7,f.y-22,14,22,'#e6d8b8');dot(f.x,f.y-26,18,w||'#b0453f');dot(f.x-6,f.y-32,4,'#fff')}}
+ const{x,y,face:d}=p;
+ if(p.roll>0)dot(x,y-14,14,'#4a5fc1');else if(p.inv<=0||Math.floor(p.inv*12)%2){
+  tri(x-15,y,x,y-34,x+15,y,'#3d4fa8');dot(x,y-32,8,'#f0c9a0');tri(x-9,y-28,x+9,y-28,x+d*3,y-10,'#eee');
+  tri(x-13,y-37,x+13,y-37,x-d*6,y-62,'#2b367a');dot(x,y-46,2,'#ffd45e');
+  box(x+d*14-2,y-40,4,p.weapon?18:40,'#a87b4f');dot(x+d*14,y-42,4,p.weapon?'#f7a':'#8ff')}
+ if(p.swing>0){g.strokeStyle='#bff';g.lineWidth=5;g.beginPath();g.arc(x,y-24,55,d>0?-1:2.1,d>0?1:4.1);g.stroke()}
+ for(const s of shots)dot(s.x,s.y,s.big?13:5,s.big?'#ff8a2a':'#ff9ed2');
+ g.restore();
+ box(15,15,204,16,'#000a');box(17,17,Math.max(0,p.hp)*2,12,'#d8504d');
+ text(`Bosque ${level}   Esencia ${essence}   Poder +${p.power}`,150,52);
+ text(p.weapon?'Varita':'Bastón',650,50,17);
+ for(const b of B){dot(b[1],b[2],36,prev[b[3]]?'#fff5':'#fff2');text(b[3]=='f'&&p.fire>0?Math.ceil(p.fire)+' s':b[0],b[1],b[2]+5)}
+ if(dead){box(0,0,800,360,'#000c');text('Merlín ha caído',400,165,36);text('Toca para empezar de nuevo',400,205,18)}}
+let last=0;function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;if(!dead)update(dt);draw();requestAnimationFrame(loop)}
+onkeypress=()=>{if(dead)start()};start();requestAnimationFrame(loop);
+</script></body></html>
